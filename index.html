@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Viewport tag keeps the converter readable on phones as well as desktops. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Temperature Converter</title>
+
+  <style>
+    /* Page: light grey backdrop so the white card stands out, as in the brief. */
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f0f0f0;
+      margin: 0;
+      padding: 24px 12px;
+      color: #1a1a1a;
+    }
+
+    /* Card: one centered white panel that holds the whole converter. */
+    .converter-card {
+      max-width: 520px;
+      margin: 30px auto;
+      padding: 28px 30px 32px;
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    h1 {
+      font-size: 32px;
+      text-align: center;
+      margin: 14px 0 34px;
+    }
+
+    /* The input and the drop-down share one rule so they look identical. */
+    .converter-field {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      margin-bottom: 22px;
+      padding: 12px 10px;
+      font: inherit;
+      font-size: 15px;
+      background: #ffffff;
+      border: 1px solid #d9d9d9;
+      border-radius: 6px;
+    }
+
+    /* Labels exist for screen readers only; the design shows no visible labels. */
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .convert-button {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      font: inherit;
+      font-size: 15px;
+      color: #ffffff;
+      background: #007bff;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .convert-button:hover { background: #0069d9; }
+
+    /* Result and error share the same spot; only one has text at a time. */
+    .message-area { text-align: center; margin: 26px 0 0; font-size: 17px; }
+    .message-area:empty { display: none; }
+    .error-message { color: #b00020; }
+  </style>
+</head>
+
+<body>
+  <main class="converter-card">
+    <h1>Temperature Converter</h1>
+
+    <!--
+      The input is a text box (not type="number") on purpose: a number box
+      silently blocks letters, which would stop the script from showing its
+      own "invalid input" message. The script performs the numeric check.
+    -->
+    <label for="temperatureInput" class="visually-hidden">Temperature</label>
+    <input type="text" id="temperatureInput" class="converter-field"
+           inputmode="decimal" autocomplete="off"
+           placeholder="Enter a temperature">
+
+    <!-- The option values are the keys the script uses to pick a formula. -->
+    <label for="conversionType" class="visually-hidden">Conversion</label>
+    <select id="conversionType" class="converter-field">
+      <option value="celsiusToFahrenheit">Celsius to Fahrenheit</option>
+      <option value="fahrenheitToCelsius">Fahrenheit to Celsius</option>
+    </select>
+
+    <button type="button" id="convertButton" class="convert-button">
+      Convert
+    </button>
+
+    <!--
+      Two display areas: one for the converted temperature and one for error
+      messages. aria-live makes screen readers announce them when they change.
+    -->
+    <p id="resultMessage" class="message-area" role="status"
+       aria-live="polite"></p>
+    <p id="errorMessage" class="message-area error-message" role="alert"></p>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ---- Page elements the script reads from and writes to ---------------
+      const temperatureInput = document.getElementById("temperatureInput");
+      const conversionSelect = document.getElementById("conversionType");
+      const convertButton = document.getElementById("convertButton");
+      const resultMessage = document.getElementById("resultMessage");
+      const errorMessage = document.getElementById("errorMessage");
+
+      // ---- Fixed values -----------------------------------------------------
+      // Nothing can be colder than absolute zero, so colder entries are errors.
+      const ABSOLUTE_ZERO_CELSIUS = -273.15;
+      const ABSOLUTE_ZERO_FAHRENHEIT = -459.67;
+
+      // Accepts an optional sign and digits with an optional decimal point
+      // (36, -4.5, +0.5, .5). Letters, commas, and spaces inside are rejected.
+      const NUMERIC_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+
+      // ---- Conversion functions (formulas supplied in the assignment) ------
+      function convertCelsiusToFahrenheit(celsius) {
+        return (9 / 5) * celsius + 32;
+      }
+
+      function convertFahrenheitToCelsius(fahrenheit) {
+        return (5 / 9) * (fahrenheit - 32);
+      }
+
+      // Rounds to two decimals for display. A tiny negative result such as
+      // -0.0004 would print as "-0.00", which looks wrong, so it becomes 0.00.
+      function formatTemperature(temperature) {
+        const roundedText = temperature.toFixed(2);
+        return roundedText === "-0.00" ? "0.00" : roundedText;
+      }
+
+      // ---- Showing messages -------------------------------------------------
+      // Each function fills one display area and empties the other, so an old
+      // error can never sit next to a new result (or the reverse).
+      function showResult(message) {
+        errorMessage.textContent = "";
+        resultMessage.textContent = message;
+      }
+
+      function showError(message) {
+        resultMessage.textContent = "";
+        errorMessage.textContent = message;
+      }
+
+      function clearMessages() {
+        resultMessage.textContent = "";
+        errorMessage.textContent = "";
+      }
+
+      // ---- Input validation (control structures) -----------------------------
+      // Returns { isValid: false, message } when the entry cannot be converted,
+      // or { isValid: true, temperature } with the entry as a real number.
+      function validateTemperatureInput(rawText, conversionType) {
+        const enteredText = rawText.trim();
+
+        // Rule 1: something must be typed.
+        if (enteredText === "") {
+          return { isValid: false, message: "Please enter a temperature." };
+        }
+
+        // Rule 2: the entry must be numeric.
+        if (!NUMERIC_PATTERN.test(enteredText)) {
+          return {
+            isValid: false,
+            message: "Invalid input: please enter a number such as 36 or -4.5."
+          };
+        }
+
+        const temperature = Number(enteredText);
+
+        // Rule 3: a huge string of digits can turn into Infinity.
+        if (!Number.isFinite(temperature)) {
+          return {
+            isValid: false,
+            message: "That number is too large. Please enter a smaller value."
+          };
+        }
+
+        // Rule 4: the limit depends on which unit the visitor is entering.
+        if (conversionType === "celsiusToFahrenheit" &&
+            temperature < ABSOLUTE_ZERO_CELSIUS) {
+          return {
+            isValid: false,
+            message: "Temperatures below absolute zero (-273.15 °C) " +
+                     "are not possible."
+          };
+        } else if (conversionType === "fahrenheitToCelsius" &&
+                   temperature < ABSOLUTE_ZERO_FAHRENHEIT) {
+          return {
+            isValid: false,
+            message: "Temperatures below absolute zero (-459.67 °F) " +
+                     "are not possible."
+          };
+        }
+
+        return { isValid: true, temperature: temperature };
+      }
+
+      // ---- Main action: validate, pick the right formula, show the answer ---
+      function handleConvert() {
+        const conversionType = conversionSelect.value;
+        const validation = validateTemperatureInput(
+          temperatureInput.value, conversionType
+        );
+
+        // Stop here with a message if the entry is not usable.
+        if (!validation.isValid) {
+          showError(validation.message);
+          return;
+        }
+
+        const enteredTemperature = validation.temperature;
+
+        // The drop-down choice decides which formula and which unit labels.
+        if (conversionType === "celsiusToFahrenheit") {
+          const fahrenheit = convertCelsiusToFahrenheit(enteredTemperature);
+          showResult(enteredTemperature + " °C is " +
+                     formatTemperature(fahrenheit) + " °F");
+        } else if (conversionType === "fahrenheitToCelsius") {
+          const celsius = convertFahrenheitToCelsius(enteredTemperature);
+          showResult(enteredTemperature + " °F is " +
+                     formatTemperature(celsius) + " °C");
+        } else {
+          showError("Please choose a conversion type.");
+        }
+      }
+
+      // ---- Event listeners: react to the visitor without reloading the page -
+      // Clicking Convert runs the conversion straight away.
+      convertButton.addEventListener("click", handleConvert);
+
+      // Pressing Enter in the box does the same, so the mouse is not required.
+      temperatureInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+          handleConvert();
+        }
+      });
+
+      // Changing direction clears the old message, because "36 °C is 96.80 °F"
+      // would no longer match the selected conversion.
+      conversionSelect.addEventListener("change", clearMessages);
+    })();
+  </script>
+</body>
+</html>
