@@ -4,7 +4,7 @@ Week 4 assignment for **CS 2205: Web Programming** at the University of the Peop
 
 A web-based converter between Celsius and Fahrenheit. The visitor types a temperature, chooses a direction, and presses **Convert**. The page shows the result, or an error message when the entry cannot be converted.
 
-**Live demo:** https://swe-kileo.github.io/web-programming-unit4-temperature-converter/ *(after enabling GitHub Pages, see below)*
+**Live demo:** https://swe-kileo.github.io/web-programming-unit4-temperature-converter/ *
 
 ## Features
 
